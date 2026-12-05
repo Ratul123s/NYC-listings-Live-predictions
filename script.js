@@ -576,7 +576,7 @@
   /* ---------------------------------------------------------
      API
      --------------------------------------------------------- */
-  const DEFAULT_API = "http://127.0.0.1:8000";
+  const DEFAULT_API = "https://nyc-listings-live-predictions.onrender.com";
   let apiBase = store.get("staytype-api", DEFAULT_API).replace(/\/+$/, "");
 
   async function fetchWithTimeout(url, opts = {}, ms = 15000) {
