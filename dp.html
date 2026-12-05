@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>StayType · NYC Room Type Predictor</title>
+  <meta name="description" content="Predict whether an NYC listing is an entire home, private room or shared room using a machine learning model." />
+  <meta name="color-scheme" content="dark light" />
+  <meta name="theme-color" content="#07090f" />
+
+  <!-- Apply saved / system theme before first paint (prevents a flash) -->
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("staytype-theme");
+        var theme = saved || (window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+        document.documentElement.setAttribute("data-theme", theme);
+      } catch (e) {}
+    })();
+  </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="bg" aria-hidden="true"></canvas>
+  <canvas id="fx" aria-hidden="true"></canvas>
+  <div class="blobs" aria-hidden="true"><span></span><span></span><span></span></div>
+
+  <!-- ───────── Top bar ───────── -->
+  <header class="topbar">
+    <a class="brand" href="#top" aria-label="StayType home">
+      <span class="logo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>
+      </span>
+      <span class="brand-name">Stay<b>Type</b></span>
+    </a>
+
+    <div class="top-actions">
+      <button id="apiStatus" class="status" data-state="checking" type="button" title="API connection settings">
+        <span class="dot"></span><span class="status-text">Connecting…</span>
+      </button>
+
+      <button id="themeToggle" class="theme-toggle" type="button" aria-label="Switch between dark and light theme" title="Switch theme">
+        <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+        <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div id="top"></div>
+
+  <!-- ───────── Hero ───────── -->
+  <section class="hero">
+    <p class="eyebrow reveal">NYC listings  · Live predictions</p>
+    <h1 class="reveal" style="--d:80ms">
+      Is it an <span class="rotator-wrap"><span id="rotator" class="grad">Entire home</span></span>?<br />
+      Let the model decide.
+    </h1>
+    <p class="lead reveal" style="--d:160ms">
+      Describe a listing &mdash; location, price, reviews and availability &mdash; and get an instant
+      room-type prediction with a full probability breakdown.
+    </p>
+  </section>
+
+  <!-- ───────── Main layout ───────── -->
+  <main class="layout">
+
+    <!-- Form -->
+    <form id="form" class="card form-card reveal" novalidate autocomplete="off">
+      <div class="card-head">
+        <h2>Listing details</h2>
+        <div class="presets" role="group" aria-label="Quick presets">
+          <button type="button" class="chip" data-preset="studio">🏙️ Manhattan studio</button>
+          <button type="button" class="chip" data-preset="room">🚪 Brooklyn room</button>
+          <button type="button" class="chip" data-preset="budget">🛏️ Budget bed</button>
+          <button type="button" class="chip" data-preset="loft">✨ SoHo loft</button>
+          <button type="button" class="chip" data-preset="random">🎲 Surprise me</button>
+        </div>
+      </div>
+
+      <!-- 1 · Location -->
+      <fieldset class="section">
+        <legend><span class="step">1</span> Location</legend>
+
+        <div class="grid-2">
+          <div class="field" data-field="neighbourhood_group">
+            <label for="neighbourhood_group">Borough</label>
+            <div class="select-wrap">
+              <select id="neighbourhood_group" name="neighbourhood_group" required>
+                <option value="">Choose borough…</option>
+              </select>
+            </div>
+            <p class="error" role="alert"></p>
+          </div>
+
+          <div class="field" data-field="neighbourhood">
+            <label for="neighbourhood">Neighbourhood</label>
+            <div class="select-wrap">
+              <select id="neighbourhood" name="neighbourhood" required disabled>
+                <option value="">Pick a borough first</option>
+              </select>
+            </div>
+            <p class="error" role="alert"></p>
+          </div>
+
+          <div class="field" data-field="latitude">
+            <label for="latitude">Latitude</label>
+            <div class="input-wrap"><input id="latitude" name="latitude" type="number" step="any" inputmode="decimal" placeholder="40.7128" /></div>
+            <p class="hint">−90 to 90</p>
+            <p class="error" role="alert"></p>
+          </div>
+
+          <div class="field" data-field="longitude">
+            <label for="longitude">Longitude</label>
+            <div class="input-wrap"><input id="longitude" name="longitude" type="number" step="any" inputmode="decimal" placeholder="-74.0060" /></div>
+            <p class="hint">−180 to 180</p>
+            <p class="error" role="alert"></p>
+          </div>
+        </div>
+      </fieldset>
+
+      <!-- 2 · Stay & price -->
+      <fieldset class="section">
+        <legend><span class="step">2</span> Price &amp; stay rules</legend>
+        <div class="grid-2">
+          <div class="field" data-field="price">
+            <label for="price">Price <small>per night</small></label>
+            <div class="input-wrap"><span class="affix">$</span><input id="price" name="price" type="number" step="0.01" min="0" inputmode="decimal" placeholder="150" /></div>
+            <input class="range" type="range" data-sync="price" min="10" max="1000" step="5" aria-label="Price slider" />
+            <p class="hint">Must be greater than 0</p>
+            <p class="error" role="alert"></p>
+          </div>
+
+          <div class="field" data-field="minimum_nights">
+            <label for="minimum_nights">Minimum nights</label>
+            <div class="input-wrap"><input id="minimum_nights" name="minimum_nights" type="number" step="1" min="1" max="365" inputmode="numeric" placeholder="2" /><span class="affix end">nights</span></div>
+            <input class="range" type="range" data-sync="minimum_nights" min="1" max="60" step="1" aria-label="Minimum nights slider" />
+            <p class="hint">Whole number, 1 to 365</p>
+            <p class="error" role="alert"></p>
+          </div>
+        </div>
+      </fieldset>
+
+      <!-- 3 · Reviews -->
+      <fieldset class="section">
+        <legend><span class="step">3</span> Reviews</legend>
+        <div class="grid-2">
+          <div class="field" data-field="number_of_reviews">
+            <label for="number_of_reviews">Total reviews</label>
+            <div class="input-wrap"><input id="number_of_reviews" name="number_of_reviews" type="number" step="1" min="0" inputmode="numeric" placeholder="10" /></div>
+            <input class="range" type="range" data-sync="number_of_reviews" min="0" max="500" step="1" aria-label="Total reviews slider" />
+            <p class="hint">Whole number, 0 or more</p>
+            <p class="error" role="alert"></p>
+          </div>
+
+          <div class="field" data-field="reviews_per_month">
+            <label for="reviews_per_month">Reviews per month</label>
+            <div class="input-wrap"><input id="reviews_per_month" name="reviews_per_month" type="number" step="0.01" min="0" inputmode="decimal" placeholder="1.5" /></div>
+            <input class="range" type="range" data-sync="reviews_per_month" min="0" max="15" step="0.05" aria-label="Reviews per month slider" />
+            <p class="hint">0 or more</p>
+            <p class="error" role="alert"></p>
+          </div>
+        </div>
+      </fieldset>
+
+      <!-- 4 · Host & availability -->
+      <fieldset class="section">
+        <legend><span class="step">4</span> Host &amp; availability</legend>
+        <div class="grid-2">
+          <div class="field" data-field="calculated_host_listings_count">
+            <label for="calculated_host_listings_count">Host's listings</label>
+            <div class="input-wrap"><input id="calculated_host_listings_count" name="calculated_host_listings_count" type="number" step="1" min="0" inputmode="numeric" placeholder="1" /></div>
+            <input class="range" type="range" data-sync="calculated_host_listings_count" min="0" max="50" step="1" aria-label="Host listings slider" />
+            <p class="hint">Whole number, 0 or more</p>
+            <p class="error" role="alert"></p>
+          </div>
+
+          <div class="field" data-field="availability_365">
+            <label for="availability_365">Availability <small>days / year</small></label>
+            <div class="input-wrap"><input id="availability_365" name="availability_365" type="number" step="1" min="0" max="365" inputmode="numeric" placeholder="200" /><span class="affix end">days</span></div>
+            <input class="range" type="range" data-sync="availability_365" min="0" max="365" step="1" aria-label="Availability slider" />
+            <p class="hint">Whole number, 0 to 365</p>
+            <p class="error" role="alert"></p>
+          </div>
+        </div>
+      </fieldset>
+
+      <div class="form-actions">
+        <button type="button" id="resetBtn" class="btn ghost">Reset</button>
+        <button type="submit" id="submitBtn" class="btn primary">
+          <span class="btn-label">Predict room type</span>
+          <span class="btn-spinner" aria-hidden="true"></span>
+          <svg class="btn-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </button>
+      </div>
+      <p class="kbd-hint">Tip: press <kbd>Ctrl</kbd> + <kbd>Enter</kbd> to predict</p>
+    </form>
+
+    <!-- Results column -->
+    <aside class="side">
+      <section class="card result-card reveal" id="resultCard" data-state="idle" style="--d:120ms" aria-live="polite">
+
+        <!-- idle -->
+        <div class="state state-idle">
+          <div class="idle-art" aria-hidden="true"><span>🏠</span><span>🚪</span><span>🛏️</span></div>
+          <h2>Your prediction appears here</h2>
+          <p class="muted">Fill in the listing details or try a preset, then hit <b>Predict</b>.</p>
+        </div>
+
+        <!-- loading -->
+        <div class="state state-loading">
+          <div class="loader" aria-hidden="true"><i></i><i></i><i></i></div>
+          <p class="muted">Asking the model…</p>
+          <div class="skeleton"></div><div class="skeleton short"></div><div class="skeleton"></div>
+        </div>
+
+        <!-- error -->
+        <div class="state state-error">
+          <div class="err-icon" aria-hidden="true">⚠️</div>
+          <h2>Couldn't get a prediction</h2>
+          <p class="muted" id="errorMsg"></p>
+          <div class="result-actions">
+            <button type="button" class="btn ghost" id="openSettings">API settings</button>
+            <button type="button" class="btn primary small" id="retryBtn">Try again</button>
+          </div>
+        </div>
+
+        <!-- done -->
+        <div class="state state-done">
+          <div class="verdict">
+            <div class="ring-wrap">
+              <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+                <defs>
+                  <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" class="s1" /><stop offset="1" class="s2" />
+                  </linearGradient>
+                </defs>
+                <circle class="ring-bg" cx="60" cy="60" r="52" />
+                <circle class="ring-fg" id="ringFg" cx="60" cy="60" r="52" />
+              </svg>
+              <div class="ring-center"><span id="resultIcon">🏠</span></div>
+            </div>
+            <div class="verdict-text">
+              <p class="eyebrow">Predicted room type</p>
+              <h2 id="resultLabel">—</h2>
+              <p class="conf"><b id="resultConf">0</b><span>% confidence</span> <em id="confBadge" class="badge">—</em></p>
+            </div>
+          </div>
+
+          <p class="note" id="resultNote"></p>
+
+          <h3 class="mini-title">Probability breakdown</h3>
+          <ul class="bars" id="bars"></ul>
+
+          <details class="raw">
+            <summary>Request &amp; response JSON</summary>
+            <pre id="rawJson"></pre>
+          </details>
+
+          <div class="result-actions">
+            <button type="button" class="btn ghost small" id="copyBtn">Copy JSON</button>
+            <span class="latency" id="latency"></span>
+          </div>
+        </div>
+      </section>
+
+      <section class="card history-card reveal" style="--d:200ms">
+        <div class="card-head compact">
+          <h2>Recent predictions</h2>
+          <button type="button" class="link-btn" id="clearHistory">Clear</button>
+        </div>
+        <ul class="history" id="history"></ul>
+        <p class="muted empty" id="historyEmpty">Nothing yet &mdash; your last predictions will show up here.</p>
+      </section>
+    </aside>
+  </main>
+
+  <footer class="footer">
+    <span>Built on FastAPI · Pydantic · scikit-learn</span>
+    <span class="sep">•</span>
+    <button class="link-btn" id="footerSettings" type="button">API settings</button>
+  </footer>
+
+  <!-- ───────── API settings dialog ───────── -->
+  <dialog id="settings" class="dialog">
+    <form method="dialog" id="settingsForm">
+      <h3>API connection</h3>
+      <p class="muted">Where is your FastAPI server running?</p>
+      <label for="apiUrl">Base URL</label>
+      <div class="input-wrap"><input id="apiUrl" type="url" placeholder="http://127.0.0.1:8000" spellcheck="false" /></div>
+      <p class="hint">Start it with <code>uvicorn main:app --reload</code></p>
+      <div class="dialog-actions">
+        <button class="btn ghost small" value="cancel" formnovalidate>Cancel</button>
+        <button class="btn primary small" id="saveSettings" value="save">Save &amp; test</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toasts" class="toasts" aria-live="assertive"></div>
+
+  <script src="script.js" defer></script>
+</body>
+</html>
